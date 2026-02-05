@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PAINEL FFH4X - ISAAC</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        body { background: #0a0a0a; color: #fff; font-family: sans-serif; display: flex; justify-content: center; padding: 20px; }
+        .card { background: #151515; border: 2px solid #ff0000; padding: 20px; border-radius: 15px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 0 20px rgba(255,0,0,0.2); }
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: none; box-sizing: border-box; font-size: 16px; }
+        input, select { background: #222; color: #fff; border: 1px solid #333; }
+        button { background: #ff0000; color: #fff; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:active { transform: scale(0.95); }
+        .owner-panel { background: #002200; border: 1px solid #00ff00; margin-top: 20px; padding: 15px; border-radius: 10px; display: none; }
+        #key-res { margin: 15px 0; color: #00ff00; font-weight: bold; word-break: break-all; border: 2px dashed #00ff00; padding: 15px; display: none; background: rgba(0,255,0,0.1); }
+        .status-info { font-size: 14px; margin-bottom: 10px; color: #bbb; }
+        
+        .key-item { background: #222; padding: 10px; border-radius: 8px; margin-bottom: 10px; text-align: left; border-left: 4px solid #ff0000; position: relative; }
+        .key-item b { color: #fff; font-size: 14px; }
+        .key-item span { display: block; font-size: 12px; color: #aaa; }
+        .timer { color: #00ff00 !important; font-weight: bold; font-size: 14px !important; }
+        .waiting { color: #ffaa00 !important; font-weight: bold; font-size: 12px !important; }
+        .btn-del { position: absolute; right: 10px; top: 10px; background: #440000; color: #ff5555; padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="login-form">
+        <h2 style="color: #ff0000;">FFH4X LOGIN</h2>
+        <input type="text" id="user" placeholder="Usuário">
+        <input type="password" id="pass" placeholder="Senha">
+        <button onclick="login()">ACESSAR PAINEL</button>
+    </div>
+
+    <div id="panel" style="display:none;">
+        <h2 id="welcome-msg" style="color: #ff0000;">PAINEL REVENDA</h2>
+        <div class="status-info">Logado como: <strong id="user-display">--</strong></div>
+        <p>Meus Créditos: <span id="creditos-count" style="color: #00ff00; font-size: 20px; font-weight: bold;">0</span></p>
+        
+        <hr style="border: 0.5px solid #333; margin: 20px 0;">
+
+        <label>Tempo da Key:</label>
+        <select id="dias-sel">
+            <option value="1">1 Dia (1 Crédito)</option>
+            <option value="3">3 Dias (2 Créditos)</option>
+            <option value="7">7 Dias (5 Créditos)</option>
+            <option value="15">15 Dias (10 Créditos)</option>
+            <option value="30">30 Dias (15 Créditos)</option>
+        </select>
+        
+        <button onclick="gerarKey()" style="background: #e60000;">GERAR NOVA KEY</button>
+        
+        <div id="key-res"></div>
+
+        <div id="monitor-area" style="margin-top: 20px;">
+            <h3 style="color: #ff0000; font-size: 16px; border-bottom: 1px solid #333; padding-bottom: 5px;">KEYS MONITORADAS ⏱️</h3>
+            <div id="lista-keys-container"></div>
+        </div>
+
+        <div id="owner-area" class="owner-panel">
+            <h3 style="color:#00ff00">GESTÃO DE REVENDA</h3>
+            <input type="text" id="new-u" placeholder="Nome do Revendedor">
+            <input type="text" id="new-p" placeholder="Senha dele">
+            <input type="number" id="new-c" placeholder="Créditos iniciais">
+            <button onclick="criarRevenda()" style="background:#008800">CRIAR REVENDEDOR</button>
+        </div>
+
+        <button onclick="location.reload()" style="background:#333; margin-top: 20px;">SAIR</button>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDO6IgFdC-j2w282LyL5LH_AIQIy8LUOD8",
+        projectId: "ffh4x-5b38b",
+        databaseURL: "https://ffh4x-5b38b-default-rtdb.firebaseio.com"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let currentUser = "";
+    let userCredits = 0;
+
+    function login() {
+        const u = document.getElementById("user").value;
+        const p = document.getElementById("pass").value;
+        if(!u || !p) return alert("Preencha tudo!");
+
+        db.ref('Revendedores/' + u).once('value', (s) => {
+            const d = s.val();
+            if(d && d.senha === p) {
+                currentUser = u;
+                userCredits = d.creditos;
+                document.getElementById("login-form").style.display = "none";
+                document.getElementById("panel").style.display = "block";
+                document.getElementById("user-display").innerText = u;
+                document.getElementById("creditos-count").innerText = userCredits;
+                if(u.toLowerCase() === "isaac") {
+                    document.getElementById("owner-area").style.display = "block";
+                    document.getElementById("welcome-msg").innerText = "FFH4X MASTER";
+                }
+                monitorarKeys();
+            } else { alert("Usuário ou Senha incorretos!"); }
+        });
+    }
+
+    function gerarKey() {
+        const dias = parseInt(document.getElementById("dias-sel").value);
+        let custo = 1; 
+        let prefixo = "FFH4X-";
+        let tamanho = 5;
+
+        // Configuração conforme seu pedido (Sem emojis no código da key)
+        if(dias === 1) {
+            custo = 1;
+            prefixo = "FFH4X-HOUR-";
+            tamanho = 7;
+        } else if(dias === 3) {
+            custo = 2;
+            prefixo = "FFH4X-LITE-";
+            tamanho = 6;
+        } else if(dias === 7) {
+            custo = 5;
+            prefixo = "FFH4X-WEEK-";
+            tamanho = 8;
+        } else if(dias === 15) {
+            custo = 10;
+            prefixo = "FFH4X-HALF-";
+            tamanho = 8;
+        } else if(dias === 30) {
+            custo = 15;
+            prefixo = "FFH4X-FULL-";
+            tamanho = 9;
+        }
+
+        const aleatorio = Math.random().toString(36).substr(2, tamanho).toUpperCase();
+        const k = prefixo + aleatorio;
+
+        if(userCredits >= custo) {
+            db.ref('Revendedores/' + currentUser).update({ creditos: userCredits - custo });
+            db.ref('Keys/' + k).set({
+                key: k,
+                validade_dias: dias,
+                status: "aguardando",
+                gerado_por: currentUser,
+                data_ativacao: 0
+            }).then(() => {
+                userCredits -= custo;
+                document.getElementById("creditos-count").innerText = userCredits;
+                const res = document.getElementById("key-res");
+                res.style.display = "block";
+                res.innerHTML = "KEY GERADA:<br><span style='font-size: 18px;'>" + k + "</span>";
+            });
+        } else { alert("Saldo insuficiente!"); }
+    }
+
+    function monitorarKeys() {
+        db.ref('Keys').on('value', (snapshot) => {
+            const container = document.getElementById("lista-keys-container");
+            container.innerHTML = "";
+            const keys = snapshot.val();
+            if(!keys) return;
+
+            for (let id in keys) {
+                const k = keys[id];
+                const item = document.createElement("div");
+                item.className = "key-item";
+                const timerId = "timer-" + id.replace(/[^a-z0-9]/gi, '');
+                
+                let statusHtml = "";
+                if(k.status === "aguardando") {
+                    statusHtml = `<span class="waiting">Aguardando Ativação ⏳</span>`;
+                } else if(k.status === "ativa") {
+                    const expiraMs = k.data_ativacao + (k.validade_dias * 24 * 60 * 60 * 1000);
+                    if(expiraMs > Date.now()) {
+                        statusHtml = `<span class="timer" id="${timerId}">Calculando...</span>`;
+                        setTimeout(() => iniciarRelogio(timerId, expiraMs), 100);
+                    } else {
+                        statusHtml = `<span style="color:red">Expirada 🏁</span>`;
+                    }
+                }
+
+                item.innerHTML = `
+                    <b>${k.key}</b>
+                    <span>Por: ${k.gerado_por} | Dias: ${k.validade_dias}</span>
+                    ${statusHtml}
+                    <div class="btn-del" onclick="deletarKey('${id}')">🗑️</div>
+                `;
+                container.appendChild(item);
+            }
+        });
+    }
+
+    function iniciarRelogio(id, meta) {
+        const interval = setInterval(() => {
+            const el = document.getElementById(id);
+            if(!el) return clearInterval(interval);
+            const dist = meta - Date.now();
+            if(dist < 0) { el.innerHTML = "EXPIRADA"; return clearInterval(interval); }
+            const d = Math.floor(dist / (1000 * 60 * 60 * 24));
+            const h = Math.floor((dist % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const m = Math.floor((dist % (1000 * 60 * 60)) / (1000 * 60));
+            const s = Math.floor((dist % (1000 * 60)) / 1000);
+            el.innerHTML = (d > 0 ? d + "d " : "") + String(h).padStart(2, '0') + ":" + String(m).padStart(2, '0') + ":" + String(s).padStart(2, '0');
+        }, 1000);
+    }
+
+    function deletarKey(keyId) {
+        if(confirm("Deseja apagar esta key?")) {
+            db.ref('Keys/' + keyId).remove();
+        }
+    }
+
+    function criarRevenda() {
+        const nu = document.getElementById("new-u").value;
+        const np = document.getElementById("new-p").value;
+        const nc = parseInt(document.getElementById("new-c").value);
+        if(!nu || !np || isNaN(nc)) return alert("Preencha tudo!");
+        db.ref('Revendedores/' + nu).set({ senha: np, creditos: nc }).then(() => alert("Criado!"));
+    }
+</script>
+</body>
+</html>
